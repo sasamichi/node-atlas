@@ -1,34 +1,144 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>路線 | Node Atlas（ノード・アトラス）</title><link rel="stylesheet" href="assets/site.css"></head>
 <body><div class="pagecard"><nav><a href="./index.html">トップ</a><a href="./countries.html">国・地域</a><a href="./transport.html">交通データ</a><a href="./search.html">検索</a><a href="./map.html">地図</a><a href="./about.html">このサイトについて</a></nav>
+<style>
+#app h1{font-size:2.05em;line-height:1.35;margin:.55em 0 .35em}
+#app h2{font-size:1.6em;line-height:1.4;margin:1.15em 0 .5em}
+#app h3{font-size:1.3em;line-height:1.4}
+.toc{background:#f7f1de;border:1px solid #d6c9a3;padding:.5rem 1rem;margin:.6rem 0 1rem}
+.toc .t{font-weight:bold;color:#3c4f2e;margin-right:.8rem}
+.toc a{margin-right:.9rem;white-space:nowrap}
+.cols{display:flex;gap:1.2rem;align-items:flex-start}
+.col-info{flex:1 1 auto;min-width:0}
+.col-map{flex:0 0 400px}
+@media (max-width:860px){.cols{flex-direction:column}.col-map{flex:none;width:100%}}
+#linemap{height:400px;border:1px solid #b7a76f}
+.legend{font-size:.85em;color:#7a6c42}
+details.fold{margin:.8rem 0}
+details.fold>summary{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:1.6em;line-height:1.4;font-weight:bold;color:#3c4f2e;border-bottom:1px solid #b7a76f;cursor:pointer;list-style:none;padding-bottom:.15em}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:'\25B8  ';font-size:.8em}
+details.fold[open]>summary::before{content:'\25BE  '}
+.diagram{margin:.5rem 0}
+.drow{display:flex;align-items:center;gap:.7rem;padding:.14rem 0}
+.dkm{flex:0 0 4.2rem;text-align:right;font-size:.9em;color:#7a6c42}
+.daxis{flex:0 0 15px;align-self:stretch;position:relative;text-align:center}
+.daxis::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#8a6d3b}
+.ddot{position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:#fdfaf0;border:2px solid #8a6d3b;z-index:1;box-sizing:border-box}
+.dsym{position:relative;z-index:1;background:#fdfaf0;color:#8a6d3b;font-size:.95em;line-height:1;padding:0 1px}
+.dname{font-weight:bold}
+.dcode{color:#7a6c42;font-size:.85em;font-weight:normal;margin-left:.45em}
+.up{color:#7a6c42;font-size:.92em}
+.conf{display:inline-block;border-radius:9px;padding:0 .55em;font-size:.85em;border:1px solid #b7a76f;background:#e7dcba;color:#3c3520}
+.conf.c1{background:#dce8d8;border-color:#7a9a6d}
+.conf.c3{background:#f3d9d9;border-color:#c08a8a}
+</style>
 <div id="app"><p>読み込んでいます…</p></div>
-<script src="assets/common.js?v=e8a05019"></script>
+<script src="assets/common.js?v=968802fe"></script>
 <script>
 if(!eid||!ecc){fail('IDが指定されていません。')}
-else fetch('data/lines-'+ecc+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(DB=>{
+else Promise.all([fetch('data/lines-'+ecc+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}),fetch('data/nodes-'+ecc+'.json').then(r=>r.ok?r.json():{}).catch(()=>{}),fetch('data/regions-'+ecc+'.json').then(r=>r.ok?r.json():{}).catch(()=>{})]).then(_xs=>{
+const DB=_xs[0];const NDB=_xs[1];const RDB=_xs[2];
 const v=DB[eid];
 if(!v){fail('見つかりませんでした。');return}
 document.title=v.name+' | Node Atlas（ノード・アトラス）';
 let h='';
 
+const _LBL=DB['__labels']||[];
+for(const _k in DB){const _w=DB[_k];if(_w&&_w.info)_w.info=_w.info.map(r=>[_LBL[r[0]]!==undefined?_LBL[r[0]]:r[0],r[1]]);}
+const _ND={};
+function _chain(rid){
+  const vm=RDB[rid];if(!vm)return[];
+  const kinds={'都道府県':1,'市区町村':1,'行政区':1};
+  const ids=(vm.crumb||[]).concat([rid]);
+  const ch=ids.filter(id=>RDB[id]&&kinds[RDB[id].kind]).map(id=>[id,RDB[id].name,RDB[id].reading||'']);
+  const out=[];
+  for(let i=0;i<ch.length;i++){
+    if(i+1<ch.length&&RDB[ch[i][0]].kind==='市区町村'&&RDB[ch[i+1][0]].kind==='行政区'&&ch[i+1][1].indexOf(ch[i][1])===0)continue;
+    out.push(ch[i]);
+  }
+  return out;
+}
+for(const nid in NDB){
+  if(nid.charAt(0)==='_')continue;
+  const nv=NDB[nid];
+  let kind='',reading='',muni='',lat='',lng='';
+  (nv.meta||[]).forEach(r=>{
+    if(r[0]==='種別')kind=r[1];
+    else if(r[0]==='読み')reading=r[1];
+    else if(r[0]==='自治体')muni=(typeof r[1]==='string')?r[1]:((r[1]&&r[1].i)||'');
+    else if(r[0]==='座標'&&r[1]&&typeof r[1]==='object'&&typeof r[1].t==='string'){const p=r[1].t.split(', ');lat=parseFloat(p[0]);lng=parseFloat(p[1]);}
+  });
+  const mr=muni?RDB[muni]:null;
+  _ND[nid]=[nv.name,reading,muni,mr?mr.name:'',lat,lng,muni?_chain(muni):[],kind,mr?(mr.reading||''):''];
+}
+if(typeof v.data==='number')v.data=DB['__datas'][v.data];
+function connCell(nid){return ((DB['__conns']||{})[nid]||[]).filter(cid=>cid!==eid).map(cid=>'<a href="line.html?id='+cid+'">'+rubyName(DB[cid].name,pairReading(DB[cid].info))+'</a>').join('、')}
+function muniCell(nid){var e=_ND[nid];if(!e)return '';var ch=e[6]||[];if(ch.length){var up=ch.slice(0,-1).map(c=>rubyName(c[1],c[2])).join(' ');var last=ch[ch.length-1];return (up?'<span class="up">'+up+'</span> ':'')+'<a href="region.html?id='+last[0]+'">'+rubyName(last[1],last[2])+'</a>'}return e[2]?'<a href="region.html?id='+e[2]+'">'+rubyName(e[3],e[8])+'</a>':rubyName(e[3],e[8])}
+function fold(id,label,inner){return '<details class="fold" id="'+id+'"><summary>'+label+'</summary>'+inner+'</details>'}
+window.openFold=function(id){var d=document.getElementById(id);if(d)d.open=true};
+const _pts=(v.rows||[]).map(n=>{var e=_ND[n[0]];return (e&&e[4]!==''&&e[4]!=null&&e[5]!==''&&e[5]!=null)?[Number(e[4]),Number(e[5]),e[0],n[0]]:null}).filter(Boolean);
+const _hasMap=_pts.length>=2;
 h+='<h1>'+rubyName(v.name,pairReading(v.info))+'</h1>';
+var _toc=[['info','基本情報',0]];
+if(v.branches&&v.branches.length)_toc.push(['branches','支線',1]);
+if(v.branch_of)_toc.push(['branchof','本線',1]);
+if(v.svcs&&v.svcs.length)_toc.push(['svcs','運行系統・列車',1]);
+if(v.conn&&v.conn.length)_toc.push(['conn','接続する路線',1]);
+if(v.rows&&v.rows.length){_toc.push(['diagram','路線図',1]);_toc.push(['stations','拠点一覧',1])}
+else if(v.members&&v.members.length)_toc.push(['stations','所属する拠点',1]);
+if(v.links&&v.links.length)_toc.push(['links','リンク',0]);
+_toc.push(['about','データについて',0]);
+h+='<div class="toc"><span class="t">'+lb('目次')+'</span>'+_toc.map(t=>'<a href="#'+t[0]+'"'+(t[2]?' onclick="openFold(\''+t[0]+'\')"':'')+'>'+lb(t[1])+'</a>').join('')+'</div>';
+h+='<div class="cols"><div class="col-info" id="info">';
 h+='<h2>'+lb('基本情報')+'</h2>'+metaTable(v.info);
 if(v.notes)h+='<p>'+esc(v.notes)+'</p>';
-if(v.branches&&v.branches.length)h+='<h2>'+lb('支線')+'（'+v.branches.length+'）</h2><ul class="items">'+v.branches.map(b=>'<li><a href="line.html?id='+b.id+'">'+rubyName(DB[b.id].name,pairReading(DB[b.id].info))+'</a>'+(b.note?'<span class="yomi">'+esc(b.note)+'</span>':'')+'</li>').join('')+'</ul>';
-if(v.branch_of)h+='<h2>'+lb('本線')+'</h2><ul class="items"><li><a href="line.html?id='+v.branch_of.id+'">'+rubyName(DB[v.branch_of.id].name,pairReading(DB[v.branch_of.id].info))+'</a>'+(v.branch_of.note?'<span class="yomi">'+esc(v.branch_of.note)+'</span>':'')+'</li></ul>';
-if(v.svcs&&v.svcs.length)h+='<h2>'+lb('運行系統・列車')+'（'+v.svcs.length+'）</h2><ul class="items">'+v.svcs.map(s=>'<li><a href="service.html?id='+s.id+'">'+rubyName(s.name,s.reading)+'</a><span class="yomi">'+esc(s.sub)+'</span></li>').join('')+'</ul>';
-if(v.conn&&v.conn.length)h+='<h2>'+lb('接続する路線')+'</h2><ul class="items">'+v.conn.map(cid=>'<li><a href="line.html?id='+cid+'">'+rubyName(DB[cid].name,pairReading(DB[cid].info))+'</a></li>').join('')+'</ul>';
+h+='</div>';
+if(_hasMap)h+='<div class="col-map"><h2>'+lb('地図')+'</h2><div id="linemap"></div><p class="legend">拠点の座標を拠点の順に直線で結んだ模式線です（実際の経路形状ではありません）。背景地図：地理院タイル（国土地理院）／ © OpenStreetMap contributors。地図ライブラリ：Leaflet。</p></div>';
+h+='</div>';
 if(v.hakodate)h+='<p>函館本線の専用ページ（砂原支線を含む）は<a href="hakodate.html">こちら</a>です。</p>';
-const _ND=DB['__nodes']||{};
-function connCell(nid){return ((DB['__conns']||{})[nid]||[]).filter(cid=>cid!==eid).map(cid=>'<a href="line.html?id='+cid+'">'+rubyName(DB[cid].name,pairReading(DB[cid].info))+'</a>').join('、')}
-function muniCell(nid){var e=_ND[nid];if(!e)return '';return e[2]?'<a href="region.html?id='+e[2]+'">'+esc(e[3])+'</a>':esc(e[3])}
-if(v.rows&&v.rows.length)h+='<h2>'+lb('拠点一覧（収集済みの範囲）')+'</h2><table><tr><th>'+lb('名称')+'</th><th>'+lb('読み')+'</th><th class="nw">コード</th><th class="nw">'+lb('区間 km')+'</th><th class="nw">'+lb('累計 km')+'</th><th>'+lb('接続路線')+'</th><th>'+lb('自治体')+'</th></tr>'+v.rows.map(n=>'<tr><td><a href="node.html?id='+n[0]+'">'+esc(_ND[n[0]][0])+'</a></td><td>'+esc(_ND[n[0]][1]||'')+'</td><td class="nw">'+esc(n[3])+'</td><td class="nw">'+f1(n[2])+'</td><td class="nw">'+f1(n[1])+'</td><td>'+connCell(n[0])+'</td><td>'+muniCell(n[0])+'</td></tr>').join('')+'</table>';
-else if(v.members&&v.members.length)h+='<h2>'+lb('所属する拠点')+'</h2><table><tr><th>'+lb('名称')+'</th><th>'+lb('読み')+'</th><th class="nw">コード</th><th>'+lb('接続路線')+'</th><th>'+lb('自治体')+'</th></tr>'+v.members.map(n=>'<tr><td><a href="node.html?id='+n[0]+'">'+esc(_ND[n[0]][0])+'</a></td><td>'+esc(_ND[n[0]][1]||'')+'</td><td class="nw">'+esc(n[1])+'</td><td>'+connCell(n[0])+'</td><td>'+muniCell(n[0])+'</td></tr>').join('')+'</table>';
+if(v.branches&&v.branches.length)h+=fold('branches',lb('支線')+'（'+v.branches.length+'）','<ul class="items">'+v.branches.map(b=>'<li><a href="line.html?id='+b.id+'">'+rubyName(DB[b.id].name,pairReading(DB[b.id].info))+'</a>'+(b.note?'<span class="yomi">'+esc(b.note)+'</span>':'')+'</li>').join('')+'</ul>');
+if(v.branch_of)h+=fold('branchof',lb('本線'),'<ul class="items"><li><a href="line.html?id='+v.branch_of.id+'">'+rubyName(DB[v.branch_of.id].name,pairReading(DB[v.branch_of.id].info))+'</a>'+(v.branch_of.note?'<span class="yomi">'+esc(v.branch_of.note)+'</span>':'')+'</li></ul>');
+if(v.svcs&&v.svcs.length)h+=fold('svcs',lb('運行系統・列車')+'（'+v.svcs.length+'）','<ul class="items">'+v.svcs.map(s=>'<li><a href="service.html?id='+s.id+'">'+rubyName(s.name,s.reading)+'</a><span class="yomi">'+esc(s.sub)+'</span></li>').join('')+'</ul>');
+if(v.conn&&v.conn.length)h+=fold('conn',lb('接続する路線'),'<ul class="items">'+v.conn.map(cid=>'<li><a href="line.html?id='+cid+'">'+rubyName(DB[cid].name,pairReading(DB[cid].info))+'</a></li>').join('')+'</ul>');
+if(v.rows&&v.rows.length){
+  var hasKm=v.rows.some(n=>n[2]!==''&&n[2]!=null);
+  var dg='<div class="diagram">';
+  v.rows.forEach(function(n,i){
+    var e=_ND[n[0]]||['','','','',null,null,[],''];
+    var marker;
+    if(hasKm){marker='<span class="daxis"><span class="ddot"></span></span>'}
+    else{var sym='○';var kind=e[7]||'';if(i===0||i===v.rows.length-1)sym='◎';else if(kind==='インターチェンジ'||kind==='ジャンクション')sym='■';else if(kind==='ランプ')sym='△';marker='<span class="daxis"><span class="dsym">'+sym+'</span></span>'}
+    dg+='<div class="drow">'+(hasKm?'<span class="dkm">'+f1(n[1])+'</span>':'')+marker+'<span class="dname"><a href="node.html?id='+n[0]+'">'+rubyName(e[0],e[1])+'</a>'+(n[3]?'<span class="dcode">'+esc(n[3])+'</span>':'')+'</span></div>';
+  });
+  dg+='</div><p class="meta">'+(hasKm?'キロ程は起点からの累計です。':'記号：◎ 起点・終点／■ IC・JCT／△ ランプ／○ 交差点・その他。')+'接続路線・自治体は拠点一覧にあります。</p>';
+  h+=fold('diagram',lb('路線図'),dg);
+  h+=fold('stations',lb('拠点一覧（収集済みの範囲）'),'<table><tr><th>'+lb('名称')+'</th><th>'+lb('読み')+'</th><th class="nw">コード</th><th class="nw">'+lb('区間 km')+'</th><th class="nw">'+lb('累計 km')+'</th><th>'+lb('接続路線')+'</th><th>'+lb('自治体')+'</th></tr>'+v.rows.map(n=>'<tr><td><a href="node.html?id='+n[0]+'">'+esc(_ND[n[0]][0])+'</a></td><td>'+esc(_ND[n[0]][1]||'')+'</td><td class="nw">'+esc(n[3])+'</td><td class="nw">'+f1(n[2])+'</td><td class="nw">'+f1(n[1])+'</td><td>'+connCell(n[0])+'</td><td>'+muniCell(n[0])+'</td></tr>').join('')+'</table>');
+}
+else if(v.members&&v.members.length)h+=fold('stations',lb('所属する拠点'),'<table><tr><th>'+lb('名称')+'</th><th>'+lb('読み')+'</th><th class="nw">コード</th><th>'+lb('接続路線')+'</th><th>'+lb('自治体')+'</th></tr>'+v.members.map(n=>'<tr><td><a href="node.html?id='+n[0]+'">'+esc(_ND[n[0]][0])+'</a></td><td>'+esc(_ND[n[0]][1]||'')+'</td><td class="nw">'+esc(n[1])+'</td><td>'+connCell(n[0])+'</td><td>'+muniCell(n[0])+'</td></tr>').join('')+'</table>');
 else if(v.none)h+='<p>この路線は路線単位の記録のみで、拠点は未収集です。</p>';
-if(v.links&&v.links.length)h+=linksHtml(v.links, v.name);
+if(v.links&&v.links.length)h+='<div id="links">'+linksHtml(v.links, v.name)+'</div>';
+if(v.data){var cf={'確認済':'c1','単一出典':'c2','未確認':'c3'}[v.conf]||'c2';h+='<h2 id="about">データについて</h2><p class="meta">'+lb('出典')+'：'+esc(v.data.s)+' ／ '+lb('確度')+'：<span class="conf '+cf+'">'+esc(v.conf||'―')+'</span> ／ '+lb('最終更新')+'：'+esc(v.data.u)+' ／ レコードID：'+esc(eid)+'</p>'}
+if(_hasMap)setTimeout(function(){initLineMap(_pts)},0);
+function initLineMap(pts){
+  if(typeof L==='undefined')return;
+  var el=document.getElementById('linemap');if(!el)return;
+  var map=L.map('linemap');
+  var bp=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:'地理院タイル',maxZoom:18});
+  var bs=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{attribution:'地理院タイル',maxZoom:18});
+  var bo=L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18});
+  bp.addTo(map);
+  L.control.layers({'地理院タイル（淡色）':bp,'地理院タイル（標準）':bs,'OpenStreetMap':bo}).addTo(map);
+  var ll=pts.map(function(p){return [p[0],p[1]]});
+  L.polyline(ll,{color:'#c0392b',weight:3,opacity:.85}).addTo(map);
+  pts.forEach(function(p){L.circleMarker([p[0],p[1]],{radius:4.5,color:'#3c4f2e',weight:2,fillColor:'#fdfaf0',fillOpacity:1}).addTo(map).bindPopup('<a href="node.html?id='+p[3]+'">'+esc(p[2])+'</a>')});
+  map.fitBounds(L.latLngBounds(ll),{padding:[18,18]});
+}
 
 document.getElementById('app').innerHTML=h;
 enhance();
 }).catch(()=>fail('データを読み込めませんでした。'));
 </script>
+<link rel="stylesheet" href="assets/leaflet.css">
+<script src="assets/leaflet.js"></script>
 </div></body></html>

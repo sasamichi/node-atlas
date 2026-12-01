@@ -41,8 +41,13 @@ function clusterIcon(cluster){ var n = cluster.getChildCount(); var s = n < 10 ?
 var layers = {}, counts = {};
 GROUPS.forEach(function(g){ layers[g] = L.markerClusterGroup({iconCreateFunction: clusterIcon, showCoverageOnHover: false, chunkedLoading: true}).addTo(map); counts[g] = 0; });
 var PTS = [];
-fetch('data/map-points.json').then(function(r){return r.json()}).then(function(pts){
-  pts = pts.map(function(a){ return {t: a[0], id: a[1], name: a[2], reading: a[3], kind: a[4], g: a[5], sub: a[6], lat: a[7], lng: a[8]}; });
+Promise.all([fetch('data/map-points.json').then(function(r){return r.json()}),fetch('data/stations-JP.json').then(function(r){return r.ok?r.json():{}}).catch(function(){return{}})]).then(function(xs){
+  var WDB = xs[1];
+  var pts = xs[0].map(function(a){
+    if (a[0] === 'w') { var sv = WDB[a[1]] || {}; return {t: 'w', id: a[1], name: sv.name || a[1], reading: sv.reading || '', kind: '気象観測地点', g: 'wst', sub: null, lat: sv.lat, lng: sv.lng}; }
+    if (a[0] === 's') return {t: 's', id: a[1], name: a[2], reading: a[3], kind: a[4], g: 'seat', sub: a[5], lat: a[6], lng: a[7]};
+    return {t: 'n', id: a[1], name: a[2], reading: a[3], kind: a[4], g: a[5], sub: null, lat: a[6], lng: a[7]};
+  }).filter(function(p){ return typeof p.lat === 'number' && typeof p.lng === 'number'; });
   PTS = pts;
   var bounds = [];
   pts.forEach(function(p){
@@ -58,7 +63,7 @@ fetch('data/map-points.json').then(function(r){return r.json()}).then(function(p
       var dsz = big ? 16 : 10;
       m = L.marker([p.lat, p.lng], {icon: L.divIcon({className: 'doticon', iconSize: [dsz, dsz], iconAnchor: [dsz / 2, dsz / 2], html: '<div style="width:' + dsz + 'px;height:' + dsz + 'px;border-radius:50%;box-sizing:border-box;background:' + (KIND_COLOR[p.kind] || '#4a5568') + ';border:1px solid #ffffff"></div>'})});
     }
-    var title = p.t === 'w' ? esc(p.name) : '<a href="' + (isSeat ? 'region.html?id=' : 'node.html?id=') + p.id + '">' + esc(p.name) + '</a>';
+    var title = '<a href="' + (isSeat ? 'region.html?id=' : (p.t === 'w' ? 'station.html?id=' : 'node.html?id=')) + p.id + '">' + esc(p.name) + '</a>';
     m.bindPopup('<b>' + title + '</b>' + (p.reading ? '<br>' + esc(p.reading) : '') + '<br><span class="kindbadge">' + esc(p.kind) + '</span>');
     p.marker = m;
     if (layers[p.g]) { m.addTo(layers[p.g]); counts[p.g]++; } else { m.addTo(map); }

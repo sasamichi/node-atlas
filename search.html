@@ -8,7 +8,7 @@
 <script>
 function f(){const q=document.getElementById('q').value.trim();const el=document.getElementById('r');
 if(!q){el.innerHTML='<p>上の欄に入力してください。</p>';return}
-const m=SEARCH.map(x=>Array.isArray(x)?{n:x[0],e:x[1],t:'地域',d:x[2],i:x[3]}:x).filter(x=>(x.n+x.e+x.d).toLowerCase().includes(q.toLowerCase())).slice(0,50);
+const m=SEARCH.map(x=>{if(!Array.isArray(x))return x;if(x.length===4)return{n:x[0],e:x[1],t:'地域',d:x[2],i:x[3]};var u='';if(x[2]==='国')u='countries/'+x[3]+'.html';else if(x[2]==='交通網')u='transport.html';else if(x[2]==='拠点（函館本線）')u='hakodate.html';else u={'拠点':'node.html?id=','路線':'line.html?id=','系統・列車':'service.html?id=','気象観測地点':'station.html?id='}[x[2]]+x[4];return{n:x[0],e:x[1],t:x[2],d:x[3],u:u}}).filter(x=>(x.n+x.e+x.d).toLowerCase().includes(q.toLowerCase())).slice(0,50);
 el.innerHTML=m.length?'<table><tr><th>名称</th><th>種別</th><th>補足</th></tr>'+m.map(x=>`<tr><td><a href="${x.u||('region.html?id='+x.i)}">${x.n}</a></td><td>${x.t}</td><td>${x.d}</td></tr>`).join('')+'</table>':'<p>見つかりませんでした。</p>'}f();
 </script>
 </div></body></html>

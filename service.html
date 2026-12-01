@@ -1,8 +1,38 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>系統・列車 | Node Atlas（ノード・アトラス）</title><link rel="stylesheet" href="assets/site.css"></head>
 <body><div class="pagecard"><nav><a href="./index.html">トップ</a><a href="./countries.html">国・地域</a><a href="./transport.html">交通データ</a><a href="./search.html">検索</a><a href="./map.html">地図</a><a href="./about.html">このサイトについて</a></nav>
+<style>
+#app h1{font-size:2.05em;line-height:1.35;margin:.55em 0 .35em}
+#app h2{font-size:1.6em;line-height:1.4;margin:1.15em 0 .5em}
+#app h3{font-size:1.3em;line-height:1.4}
+.toc{background:#f7f1de;border:1px solid #d6c9a3;padding:.5rem 1rem;margin:.6rem 0 1rem}
+.toc .t{font-weight:bold;color:#3c4f2e;margin-right:.8rem}
+.toc a{margin-right:.9rem;white-space:nowrap}
+.cols{display:flex;gap:1.2rem;align-items:flex-start}
+.col-info{flex:1 1 auto;min-width:0}
+.col-map{flex:0 0 400px}
+@media (max-width:860px){.cols{flex-direction:column}.col-map{flex:none;width:100%}}
+#svcmap{height:400px;border:1px solid #b7a76f}
+.legend{font-size:.85em;color:#7a6c42}
+details.fold{margin:.8rem 0}
+details.fold>summary{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:1.6em;line-height:1.4;font-weight:bold;color:#3c4f2e;border-bottom:1px solid #b7a76f;cursor:pointer;list-style:none;padding-bottom:.15em}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:'\25B8  ';font-size:.8em}
+details.fold[open]>summary::before{content:'\25BE  '}
+.diagram{margin:.5rem 0}
+.drow{display:flex;align-items:center;gap:.7rem;padding:.14rem 0}
+.dkm{flex:0 0 4.2rem;text-align:right;font-size:.9em;color:#7a6c42}
+.daxis{flex:0 0 15px;align-self:stretch;position:relative;text-align:center}
+.daxis::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#8a6d3b}
+.ddot{position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:#fdfaf0;border:2px solid #8a6d3b;z-index:1;box-sizing:border-box}
+.dname{font-weight:bold}
+.dcode{color:#7a6c42;font-size:.85em;font-weight:normal;margin-left:.45em}
+.conf{display:inline-block;border-radius:9px;padding:0 .55em;font-size:.85em;border:1px solid #b7a76f;background:#e7dcba;color:#3c3520}
+.conf.c1{background:#dce8d8;border-color:#7a9a6d}
+.conf.c3{background:#f3d9d9;border-color:#c08a8a}
+</style>
 <div id="app"><p>読み込んでいます…</p></div>
-<script src="assets/common.js?v=e8a05019"></script>
+<script src="assets/common.js?v=968802fe"></script>
 <script>
 if(!eid||!ecc){fail('IDが指定されていません。')}
 else fetch('data/services-'+ecc+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(DB=>{
@@ -12,16 +42,57 @@ document.title=v.name+' | Node Atlas（ノード・アトラス）';
 let h='';
 
 if(typeof v.data==='number')v.data=DB['__datas'][v.data];
+if(!v.conf)v.conf=DB['__conf']||'';
+function fold(id,label,inner){return '<details class="fold" id="'+id+'"><summary>'+label+'</summary>'+inner+'</details>'}
+window.openFold=function(id){var d=document.getElementById(id);if(d)d.open=true};
+const _pts=(v.stops||[]).filter(x=>x.lat!==''&&x.lat!=null&&x.lng!==''&&x.lng!=null);
+const _hasMap=_pts.length>=2;
 h+='<h1>'+rubyName(v.name,pairReading(v.info))+'</h1>';
+var _toc=[['info','基本情報',0]];
+if(_hasMap)_toc.push(['mapsec','地図',0]);
+if(v.via&&v.via.length)_toc.push(['via','経由路線',1]);
+if(v.stops&&v.stops.length){_toc.push(['diagram','路線図',1]);_toc.push(['stops','停車駅',1])}
+if(v.links&&v.links.length)_toc.push(['links','リンク',0]);
+_toc.push(['about','データについて',0]);
+h+='<div class="toc"><span class="t">'+lb('目次')+'</span>'+_toc.map(t=>'<a href="#'+t[0]+'"'+(t[2]?' onclick="openFold(\''+t[0]+'\')"':'')+'>'+lb(t[1])+'</a>').join('')+'</div>';
+h+='<div class="cols"><div class="col-info" id="info">';
 h+='<h2>'+lb('基本情報')+'</h2>'+metaTable(v.info);
-if(v.via&&v.via.length)h+='<h2>'+lb('経由路線')+'</h2><ul class="items">'+v.via.map(x=>'<li><a href="line.html?id='+x.id+'">'+rubyName(x.name,x.reading)+'</a>'+(x.sub?'（'+esc(x.sub)+'）':'')+'</li>').join('')+'</ul>';
-if(v.stops&&v.stops.length)h+='<h2>'+lb('停車駅')+'</h2><table><tr><th>'+lb('停車順')+'</th><th>'+lb('名称')+'</th><th>'+lb('読み')+'</th><th>コード</th><th>'+lb('区間 km')+'</th><th>'+lb('累計 km')+'</th><th>'+lb('自治体')+'</th></tr>'+v.stops.map(x=>'<tr><td>'+esc(x.seq)+'</td><td><a href="node.html?id='+x.id+'">'+esc(x.name)+(x.partial?' ※':'')+'</a></td><td>'+esc(x.reading||'')+'</td><td>'+esc(x.code)+'</td><td>'+(x.dist==null?'—':f1(x.dist))+'</td><td>'+f1(x.cum)+'</td><td>'+(x.muni_id?'<a href="region.html?id='+x.muni_id+'">'+esc(x.muni)+'</a>':esc(x.muni))+'</td></tr>').join('')+'</table>'+(v.stops.some(x=>x.partial)?'<p class="meta">※ 一部列車のみ停車</p>':'');
-if(v.notes)h+='<h2>'+lb('備考')+'</h2><p>'+esc(v.notes)+'</p>';
-if(v.links&&v.links.length)h+=linksHtml(v.links, v.name);
-h+=dataLine(v.data);
+if(v.notes)h+='<p>'+esc(v.notes)+'</p>';
+h+='</div>';
+if(_hasMap)h+='<div class="col-map" id="mapsec"><h2>'+lb('地図')+'</h2><div id="svcmap"></div><p class="legend">停車駅の座標を停車順に直線で結んだ模式線です（実際の経路形状ではありません）。背景地図：地理院タイル（国土地理院）／ © OpenStreetMap contributors。地図ライブラリ：Leaflet。</p></div>';
+h+='</div>';
+if(v.via&&v.via.length)h+=fold('via',lb('経由路線'),'<ul class="items">'+v.via.map(x=>'<li><a href="line.html?id='+x.id+'">'+rubyName(x.name,x.reading)+'</a>'+(x.sub?'（'+esc(x.sub)+'）':'')+'</li>').join('')+'</ul>');
+if(v.stops&&v.stops.length){
+  var dg='<div class="diagram">';
+  v.stops.forEach(function(x){
+    dg+='<div class="drow"><span class="dkm">'+f1(x.cum)+'</span><span class="daxis"><span class="ddot"></span></span><span class="dname"><a href="node.html?id='+x.id+'">'+rubyName(x.name,x.reading)+'</a>'+(x.code?'<span class="dcode">'+esc(x.code)+'</span>':'')+'</span></div>';
+  });
+  dg+='</div><p class="meta">キロ程は起点からの累計です。接続路線・自治体は停車駅一覧にあります。</p>';
+  h+=fold('diagram',lb('路線図'),dg);
+}
+if(v.stops&&v.stops.length)h+=fold('stops',lb('停車駅'),'<table><tr><th>'+lb('停車順')+'</th><th>'+lb('名称')+'</th><th>'+lb('読み')+'</th><th>コード</th><th>'+lb('区間 km')+'</th><th>'+lb('累計 km')+'</th><th>'+lb('接続路線')+'</th><th>'+lb('自治体')+'</th></tr>'+v.stops.map(x=>'<tr><td>'+esc(x.seq)+'</td><td><a href="node.html?id='+x.id+'">'+esc(x.name)+(x.partial?' ※':'')+'</a></td><td>'+esc(x.reading||'')+'</td><td>'+esc(x.code)+'</td><td>'+(x.dist==null?'—':f1(x.dist))+'</td><td>'+f1(x.cum)+'</td><td>'+((x.conn||[]).map(c=>'<a href="line.html?id='+c.id+'">'+rubyName(c.name,c.reading)+'</a>').join('、'))+'</td><td>'+(x.muni_id?'<a href="region.html?id='+x.muni_id+'">'+rubyName(x.muni,x.muni_r)+'</a>':rubyName(x.muni,x.muni_r))+'</td></tr>').join('')+'</table>'+(v.stops.some(x=>x.partial)?'<p class="meta">※ 一部列車のみ停車</p>':''));
+if(v.links&&v.links.length)h+='<div id="links">'+linksHtml(v.links, v.name)+'</div>';
+if(v.data){var cf={'確認済':'c1','単一出典':'c2','未確認':'c3'}[v.conf]||'c2';h+='<h2 id="about">データについて</h2><p class="meta">'+lb('出典')+'：'+esc(v.data.s)+' ／ '+lb('確度')+'：<span class="conf '+cf+'">'+esc(v.conf||'―')+'</span> ／ '+lb('最終更新')+'：'+esc(v.data.u)+' ／ レコードID：'+esc(eid)+'</p>'}
+if(_hasMap)setTimeout(function(){initSvcMap(_pts)},0);
+function initSvcMap(pts){
+  if(typeof L==='undefined')return;
+  var el=document.getElementById('svcmap');if(!el)return;
+  var map=L.map('svcmap');
+  var bp=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:'地理院タイル',maxZoom:18});
+  var bs=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{attribution:'地理院タイル',maxZoom:18});
+  var bo=L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:18});
+  bp.addTo(map);
+  L.control.layers({'地理院タイル（淡色）':bp,'地理院タイル（標準）':bs,'OpenStreetMap':bo}).addTo(map);
+  var ll=pts.map(function(p){return [p.lat,p.lng]});
+  L.polyline(ll,{color:'#c0392b',weight:3,opacity:.85}).addTo(map);
+  pts.forEach(function(p){L.circleMarker([p.lat,p.lng],{radius:4.5,color:'#3c4f2e',weight:2,fillColor:'#fdfaf0',fillOpacity:1}).addTo(map).bindPopup('<a href="node.html?id='+p.id+'">'+esc(p.name)+'</a>')});
+  map.fitBounds(L.latLngBounds(ll),{padding:[18,18]});
+}
 
 document.getElementById('app').innerHTML=h;
 enhance();
 }).catch(()=>fail('データを読み込めませんでした。'));
 </script>
+<link rel="stylesheet" href="assets/leaflet.css">
+<script src="assets/leaflet.js"></script>
 </div></body></html>

@@ -9,6 +9,8 @@ Promise.all([
 ]).then(function(xs){
   var CI=xs[0][CC], DB=xs[1];
   if(!CI){fail();return}
+  var LBL=DB['__labels']||[];
+  Object.keys(DB).forEach(function(k){var w=DB[k];if(w&&w.meta)w.meta=w.meta.map(function(r){return [LBL[r[0]]!==undefined?LBL[r[0]]:r[0],r[1]]})});
   function mrow(v,lab){for(var i=0;i<v.meta.length;i++)if(v.meta[i][0]===lab)return v.meta[i][1];return ''}
   var ids=Object.keys(DB).filter(function(k){return k.charAt(0)!=='_'});
   var tops=ids.filter(function(k){return DB[k].top}).sort();
